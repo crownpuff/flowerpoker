@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flower Poker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body { width: 100%; height: 100%; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #1a1a1a;
+      color: #e8e8e8;
+      min-height: 100vh;
+      padding: 2.5rem 3rem 3rem;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      margin-bottom: 2rem;
+    }
+
+    h1 {
+      font-size: 56px;
+      font-weight: 700;
+      color: #e8e8e8;
+      letter-spacing: 0.03em;
+      text-align: center;
+    }
+
+    .add-player-btn {
+      position: absolute;
+      right: 0;
+      font-family: inherit;
+      font-size: 18px;
+      padding: 10px 24px;
+      border-radius: 10px;
+      border: 1.5px solid #555;
+      background: transparent;
+      color: #ccc;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .add-player-btn:hover:not(:disabled) { background: #2e2e2e; }
+    .add-player-btn:disabled { opacity: 0.35; cursor: default; }
+
+    .status-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 2.5rem;
+    }
+
+    .status-bar {
+      background: #2a2a2a;
+      border-radius: 14px;
+      padding: 1.2rem 3rem;
+      font-size: 28px;
+      color: #aaa;
+      text-align: center;
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 55%;
+      min-width: 400px;
+      transition: color 0.3s;
+    }
+    .status-bar.winner { color: #f0c040; font-weight: 700; }
+    .status-bar.tie    { color: #88aaff; font-weight: 700; }
+
+    .players {
+      display: grid;
+      gap: 2rem;
+      margin-bottom: 2.5rem;
+    }
+    .players.count-2 { grid-template-columns: 1fr 1fr; }
+    .players.count-3 { grid-template-columns: 1fr 1fr; }
+    .players.count-3 .player-card:nth-child(3) { grid-column: 1 / 2; }
+    .players.count-4 { grid-template-columns: 1fr 1fr; }
+
+    .player-card {
+      background: #242424;
+      border: 2px solid #333;
+      border-radius: 18px;
+      padding: 1.75rem 2rem;
+      transition: border-color 0.4s, opacity 0.4s, box-shadow 0.4s;
+    }
+    .player-card.winner { border-color: #4caf72; box-shadow: 0 0 0 2px #4caf7244; }
+    .player-card.loser  { opacity: 0.4; }
+    .player-card.active { border-color: #5566cc; }
+    .player-card.eliminated {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s;
+    }
+
+    .player-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.25rem;
+      gap: 16px;
+    }
+
+    .name-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .name-input {
+      font-family: inherit;
+      font-size: 26px;
+      font-weight: 700;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid #444;
+      color: #e8e8e8;
+      outline: none;
+      width: 100%;
+      padding: 4px 0;
+      transition: border-color 0.2s;
+    }
+    .name-input:focus { border-bottom-color: #888; }
+    .name-input::placeholder { color: #454545; }
+    .name-input:disabled { border-bottom-color: transparent; color: #e8e8e8; }
+
+    .remove-btn {
+      font-family: inherit;
+      font-size: 22px;
+      line-height: 1;
+      background: transparent;
+      border: none;
+      color: #4a4a4a;
+      cursor: pointer;
+      padding: 0 4px;
+      flex-shrink: 0;
+      transition: color 0.15s;
+    }
+    .remove-btn:hover { color: #cc4444; }
+
+    .hand-rank {
+      font-size: 22px;
+      font-weight: 700;
+      color: #444;
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-align: right;
+      transition: color 0.3s;
+    }
+    .hand-rank.revealed { color: #4caf72; }
+    .hand-rank.loser    { color: #cc4444; }
+    .hand-rank.special  {
+      background: linear-gradient(90deg, #ff6ec7, #ffe96e, #6effa0, #6ec8ff, #c96eff, #ff6ec7);
+      background-size: 300% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: holo-text 3s linear infinite;
+    }
+
+    .flower-slots {
+      display: flex;
+      gap: 12px;
+    }
+
+    .slot-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+    }
+
+    .flower-slot {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 12px;
+      border: 2px dashed #3a3a3a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #1e1e1e;
+      position: relative;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .flower-slot.filled   { border-style: solid; border-color: #555; }
+    .flower-slot.pop      { transform: scale(1.1); }
+    .flower-slot.scoring  { border-style: solid; border-color: #c8a84b; box-shadow: 0 0 10px #c8a84b77; }
+
+    /* Holographic shimmer overlay for rare flowers */
+    .flower-slot.holo {
+      border-color: transparent;
+      animation: holo-border 3s linear infinite;
+    }
+    .flower-slot.holo::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        125deg,
+        rgba(255,110,199,0.35) 0%,
+        rgba(255,233,110,0.35) 20%,
+        rgba(110,255,160,0.35) 40%,
+        rgba(110,200,255,0.35) 60%,
+        rgba(201,110,255,0.35) 80%,
+        rgba(255,110,199,0.35) 100%
+      );
+      background-size: 300% 300%;
+      animation: holo-shimmer 3s linear infinite;
+      border-radius: 10px;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .flower-slot.holo img { position: relative; z-index: 2; }
+
+    @keyframes holo-shimmer {
+      0%   { background-position: 0% 0%; }
+      100% { background-position: 100% 100%; }
+    }
+
+    @keyframes holo-border {
+      0%   { border-color: #ff6ec7; box-shadow: 0 0 8px #ff6ec788; }
+      20%  { border-color: #ffe96e; box-shadow: 0 0 8px #ffe96e88; }
+      40%  { border-color: #6effa0; box-shadow: 0 0 8px #6effa088; }
+      60%  { border-color: #6ec8ff; box-shadow: 0 0 8px #6ec8ff88; }
+      80%  { border-color: #c96eff; box-shadow: 0 0 8px #c96eff88; }
+      100% { border-color: #ff6ec7; box-shadow: 0 0 8px #ff6ec788; }
+    }
+
+    @keyframes holo-text {
+      0%   { background-position: 0% center; }
+      100% { background-position: 300% center; }
+    }
+
+    .flower-slot img {
+      width: 88%;
+      height: 88%;
+      object-fit: contain;
+    }
+
+    .flower-label {
+      font-size: 16px;
+      color: #555;
+      margin-top: 6px;
+      text-align: center;
+      font-weight: 500;
+    }
+    .flower-label.rare {
+      background: linear-gradient(90deg, #ff6ec7, #ffe96e, #6effa0, #6ec8ff, #c96eff, #ff6ec7);
+      background-size: 300% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: holo-text 3s linear infinite;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 1rem;
+    }
+
+    .deal-btn {
+      font-family: inherit;
+      font-size: 22px;
+      padding: 12px 48px 12px 40px;
+      border-radius: 12px;
+      border: 2px solid #555;
+      background: transparent;
+      color: #e8e8e8;
+      cursor: pointer;
+      transition: background 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .deal-btn:hover:not(:disabled) { background: #2e2e2e; }
+    .deal-btn:active:not(:disabled) { transform: scale(0.98); }
+    .deal-btn:disabled { opacity: 0.35; cursor: default; }
+    .deal-btn img { width: 36px; height: 36px; image-rendering: pixelated; }
+
+    .reset-btn {
+      font-family: inherit;
+      font-size: 18px;
+      padding: 12px 32px;
+      border-radius: 12px;
+      border: 1.5px solid #444;
+      background: transparent;
+      color: #aaa;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .reset-btn:hover { background: #2e2e2e; }
+
+    .odds-note {
+      font-size: 16px;
+      color: #3a3a3a;
+      text-align: center;
+      margin-top: 2rem;
+      line-height: 2;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <h1 style="display:flex;align-items:center;gap:18px;">
+      <img src="https://oldschool.runescape.wiki/images/thumb/Green_partyhat_detail.png/500px-Green_partyhat_detail.png" alt="Green partyhat" style="width:64px;height:64px;object-fit:contain;image-rendering:pixelated;" />
+      Flower Poker
+      <img src="https://oldschool.runescape.wiki/images/thumb/Santa_hat_detail.png/500px-Santa_hat_detail.png" alt="Santa hat" style="width:64px;height:64px;object-fit:contain;image-rendering:pixelated;" />
+    </h1>
+    <button class="add-player-btn" id="addBtn" onclick="addPlayer()">+ Add Player</button>
+  </div>
+
+  <div class="status-wrap">
+    <div class="status-bar" id="status">Enter names and plant seeds to begin!</div>
+  </div>
+
+  <div class="players count-2" id="playersGrid"></div>
+
+  <div class="controls">
+    <button class="deal-btn" id="dealBtn" onclick="deal()">
+      <img src="https://oldschool.runescape.wiki/images/Mithril_seeds.png?c2098" alt="Mithril seeds" />
+      Plant seeds
+    </button>
+    <button class="reset-btn" id="resetBtn" onclick="resetGame()" style="display:none">Play again</button>
+  </div>
+
+  <div class="odds-note">
+    7 common flowers: equal odds &nbsp;|&nbsp; Black: 1/500 &nbsp;|&nbsp; White: 1/500 &nbsp;|&nbsp; Weiss: 1/10,000<br>
+    Nothing &lt; Pair &lt; Two Pair &lt; Three of a Kind &lt; Full House &lt; Four of a Kind &lt; Five of a Kind &lt; Black / White &lt; Weiss
+  </div>
+
+  <script>
+    const BASE = "https://oldschool.runescape.wiki/images/thumb/";
+    function detailImg(name) {
+      const file = name.replace(/ /g, "_") + "_detail.png";
+      return BASE + file + "/500px-" + file;
+    }
+
+    const FLOWERS = [
+      { name: "Mixed flowers",    display: "Mixed",    weight: 1423, rare: false, img: detailImg("Mixed flowers")    },
+      { name: "Red flowers",      display: "Red",      weight: 1423, rare: false, img: detailImg("Red flowers")      },
+      { name: "Yellow flowers",   display: "Yellow",   weight: 1423, rare: false, img: detailImg("Yellow flowers")   },
+      { name: "Blue flowers",     display: "Blue",     weight: 1423, rare: false, img: detailImg("Blue flowers")     },
+      { name: "Orange flowers",   display: "Orange",   weight: 1423, rare: false, img: detailImg("Orange flowers")   },
+      { name: "Purple flowers",   display: "Purple",   weight: 1423, rare: false, img: detailImg("Purple flowers")   },
+      { name: "Assorted flowers", display: "Pastel",   weight: 1423, rare: false, img: detailImg("Assorted flowers") },
+      { name: "Black flowers",    display: "Black",    weight:   20, rare: true,  img: detailImg("Black flowers")    },
+      { name: "White flowers",    display: "White",    weight:   20, rare: true,  img: detailImg("White flowers")    },
+      { name: "Trollweiss",       display: "Weiss",    weight:    1, rare: true,  img: "https://oldschool.runescape.wiki/images/thumb/Trollweiss_detail.png/500px-Trollweiss_detail.png" },
+    ];
+
+    const TOTAL_WEIGHT = FLOWERS.reduce((s, f) => s + f.weight, 0);
+
+    function randomFlower() {
+      let r = Math.floor(Math.random() * TOTAL_WEIGHT);
+      for (const f of FLOWERS) { if (r < f.weight) return f; r -= f.weight; }
+      return FLOWERS[0];
+    }
+
+    function evaluateHand(hand) {
+      if (hand.some(f => f.name === "Trollweiss")) {
+        return { rank: 8, label: "Weiss — auto-win!", special: true, scoringNames: new Set(hand.map(f => f.name)) };
+      }
+      if (hand.some(f => f.rare)) {
+        const n = hand.find(f => f.rare).display || hand.find(f => f.rare).name.replace(' flowers', '');
+        return { rank: 7, label: n + " — auto-win!", special: true, scoringNames: new Set(hand.map(f => f.name)) };
+      }
+      const counts = {};
+      for (const f of hand) counts[f.name] = (counts[f.name] || 0) + 1;
+      const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      const vals = sorted.map(e => e[1]);
+      let scoringNames = new Set();
+      if (vals[0] === 5) { scoringNames = new Set([sorted[0][0]]); return { rank: 6, label: "Five of a Kind",  special: false, scoringNames }; }
+      if (vals[0] === 4) { scoringNames = new Set([sorted[0][0]]); return { rank: 5, label: "Four of a Kind",  special: false, scoringNames }; }
+      if (vals[0] === 3 && vals[1] === 2) { scoringNames = new Set([sorted[0][0], sorted[1][0]]); return { rank: 4, label: "Full House", special: false, scoringNames }; }
+      if (vals[0] === 3) { scoringNames = new Set([sorted[0][0]]); return { rank: 3, label: "Three of a Kind", special: false, scoringNames }; }
+      if (vals[0] === 2 && vals[1] === 2) { scoringNames = new Set([sorted[0][0], sorted[1][0]]); return { rank: 2, label: "Two Pair", special: false, scoringNames }; }
+      if (vals[0] === 2) { scoringNames = new Set([sorted[0][0]]); return { rank: 1, label: "Pair", special: false, scoringNames }; }
+      return { rank: 0, label: "Nothing", special: false, scoringNames };
+    }
+
+    function highlightScoringSlots(playerId, hand, result) {
+      hand.forEach((flower, i) => {
+        const slotEl = document.getElementById("slot-" + playerId + "-" + i);
+        if (!slotEl) return;
+        if (result.scoringNames && result.scoringNames.has(flower.name)) {
+          slotEl.classList.remove("filled");
+          slotEl.classList.add("scoring");
+        }
+      });
+    }
+
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    let players = [];
+    let nextId = 1;
+    let dealing = false;
+
+    function updateGridClass() {
+      const count = players.length;
+      document.getElementById('playersGrid').className = 'players count-' + count;
+    }
+
+    function updateAddBtn() {
+      document.getElementById('addBtn').disabled = players.length >= 4 || dealing;
+    }
+
+    function getName(id) {
+      const el = document.getElementById(`name-${id}`);
+      return el ? (el.value.trim() || el.placeholder) : 'Player';
+    }
+
+    function buildSlotsFor(id) {
+      const container = document.getElementById(`slots-${id}`);
+      if (!container) return;
+      container.innerHTML = '';
+      for (let i = 0; i < 5; i++) {
+        const wrap = document.createElement('div');
+        wrap.className = 'slot-wrap';
+        const slot = document.createElement('div');
+        slot.className = 'flower-slot';
+        slot.id = `slot-${id}-${i}`;
+        const label = document.createElement('div');
+        label.className = 'flower-label';
+        label.id = `label-${id}-${i}`;
+        label.innerHTML = '&nbsp;';
+        wrap.appendChild(slot);
+        wrap.appendChild(label);
+        container.appendChild(wrap);
+      }
+    }
+
+    function createPlayerCard(id, defaultName) {
+      const card = document.createElement('div');
+      card.className = 'player-card';
+      card.id = `card-${id}`;
+
+      const header = document.createElement('div');
+      header.className = 'player-header';
+
+      const nameRow = document.createElement('div');
+      nameRow.className = 'name-row';
+
+      const input = document.createElement('input');
+      input.className = 'name-input';
+      input.type = 'text';
+      input.maxLength = 20;
+      input.placeholder = defaultName;
+      input.id = `name-${id}`;
+      nameRow.appendChild(input);
+
+      if (id > 2) {
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'remove-btn';
+        removeBtn.title = 'Remove player';
+        removeBtn.textContent = '✕';
+        removeBtn.onclick = () => removePlayer(id);
+        nameRow.appendChild(removeBtn);
+      }
+
+      const rankEl = document.createElement('div');
+      rankEl.className = 'hand-rank';
+      rankEl.id = `rank-${id}`;
+
+      header.appendChild(nameRow);
+      header.appendChild(rankEl);
+
+      const slots = document.createElement('div');
+      slots.className = 'flower-slots';
+      slots.id = `slots-${id}`;
+
+      card.appendChild(header);
+      card.appendChild(slots);
+
+      return card;
+    }
+
+    function addPlayer() {
+      if (players.length >= 4 || dealing) return;
+      const id = nextId++;
+      const defaultName = `Player ${players.length + 1}`;
+      players.push({ id, hand: [], eval: null, eliminated: false });
+      const grid = document.getElementById('playersGrid');
+      const card = createPlayerCard(id, defaultName);
+      grid.appendChild(card);
+      buildSlotsFor(id);
+      updateGridClass();
+      updateAddBtn();
+    }
+
+    function removePlayer(id) {
+      if (dealing) return;
+      players = players.filter(p => p.id !== id);
+      const card = document.getElementById(`card-${id}`);
+      if (card) card.remove();
+      updateGridClass();
+      updateAddBtn();
+    }
+
+    function revealFlower(id, slotIndex, flower) {
+      const slotEl = document.getElementById(`slot-${id}-${slotIndex}`);
+      const labelEl = document.getElementById(`label-${id}-${slotIndex}`);
+      if (!slotEl || !labelEl) return;
+      const img = document.createElement('img');
+      img.src = flower.img;
+      img.alt = flower.name;
+      slotEl.innerHTML = '';
+      slotEl.appendChild(img);
+      slotEl.classList.add('filled');
+      slotEl.classList.add('pop');
+      if (flower.rare) slotEl.classList.add('holo');
+      setTimeout(() => slotEl.classList.remove('pop'), 200);
+      labelEl.textContent = flower.display || flower.name.replace(' flowers', '');
+      labelEl.className = 'flower-label' + (flower.rare ? ' rare' : '');
+    }
+
+    // Deal a round for a given set of players, sequentially
+    async function dealRound(activePlayers, isTiebreaker) {
+      const statusEl = document.getElementById('status');
+
+      // Generate hands
+      activePlayers.forEach(p => {
+        p.hand = Array.from({ length: 5 }, () => randomFlower());
+        p.eval = null;
+      });
+
+      for (let pi = 0; pi < activePlayers.length; pi++) {
+        const p = activePlayers[pi];
+        const name = getName(p.id);
+
+        // Before planting, figure out current best rank among already-evaluated players
+        // and dim any that are strictly below it
+        function updateDimming(currentPlayerId) {
+          const evaluated = activePlayers.filter(q => q.eval !== null);
+          if (evaluated.length === 0) {
+            // No one evaluated yet — just highlight active, neutral others
+            activePlayers.forEach(q => {
+              const c = document.getElementById(`card-${q.id}`);
+              if (!c) return;
+              c.className = q.id === currentPlayerId ? 'player-card active' : 'player-card';
+            });
+            return;
+          }
+          const bestSoFar = Math.max(...evaluated.map(q => q.eval.rank));
+          activePlayers.forEach(q => {
+            const c = document.getElementById(`card-${q.id}`);
+            if (!c) return;
+            if (q.id === currentPlayerId) {
+              c.className = 'player-card active';
+            } else if (q.eval !== null && q.eval.rank < bestSoFar) {
+              c.className = 'player-card loser';
+            } else {
+              c.className = 'player-card';
+            }
+          });
+        }
+
+        updateDimming(p.id);
+
+        if (isTiebreaker) {
+          statusEl.className = 'status-bar tie';
+          statusEl.textContent = `Tiebreaker — ${name} is planting...`;
+        } else {
+          statusEl.className = 'status-bar';
+          statusEl.textContent = `${name} is planting...`;
+        }
+
+        // Clear slots before replanting
+        buildSlotsFor(p.id);
+        const rankEl = document.getElementById(`rank-${p.id}`);
+        if (rankEl) { rankEl.textContent = ''; rankEl.className = 'hand-rank'; }
+
+        for (let i = 0; i < 5; i++) {
+          await sleep(i === 0 ? 400 : 1000);
+          revealFlower(p.id, i, p.hand[i]);
+        }
+
+        await sleep(1000);
+        p.eval = evaluateHand(p.hand);
+        highlightScoringSlots(p.id, p.hand, p.eval);
+
+        // Determine if this player is below the current best among all evaluated players
+        const allEvaluated = activePlayers.filter(q => q.eval !== null);
+        const bestSoFarNow = Math.max(...allEvaluated.map(q => q.eval.rank));
+        const isLoserNow = p.eval.rank < bestSoFarNow;
+
+        if (rankEl) {
+          rankEl.textContent = p.eval.label;
+          if (p.eval.special) {
+            rankEl.className = 'hand-rank special';
+          } else if (isLoserNow) {
+            rankEl.className = 'hand-rank loser';
+          } else {
+            rankEl.className = 'hand-rank revealed';
+          }
+        }
+
+        // After eval, update dimming AND fix rank colors for all previously evaluated players
+        // (a new player with a higher hand may make previous "revealed" players into losers)
+        updateDimming(null);
+        activePlayers.forEach(q => {
+          if (q.eval === null) return;
+          const qRank = document.getElementById(`rank-${q.id}`);
+          if (!qRank || !qRank.textContent) return;
+          if (q.eval.special) return; // keep holo
+          if (q.eval.rank < bestSoFarNow) {
+            qRank.className = 'hand-rank loser';
+          } else {
+            qRank.className = 'hand-rank revealed';
+          }
+        });
+
+        if (isTiebreaker) {
+          statusEl.className = 'status-bar tie';
+          statusEl.textContent = `Tiebreaker — ${name} has ${p.eval.label}!`;
+        } else {
+          statusEl.className = 'status-bar';
+          statusEl.textContent = `${name} has ${p.eval.label}!`;
+        }
+
+        if (pi < activePlayers.length - 1) await sleep(1400);
+      }
+
+      // Do NOT reset card classes here — keep dimming/loser state intact going into result processing
+      await sleep(1400);
+      return activePlayers;
+    }
+
+    async function deal() {
+      if (dealing || players.length < 2) return;
+      dealing = true;
+      lastPlayerCount = players.length;
+
+      document.getElementById('dealBtn').disabled = true;
+      document.getElementById('addBtn').disabled = true;
+      players.forEach(p => {
+        const el = document.getElementById(`name-${p.id}`);
+        if (el) el.disabled = true;
+        p.eliminated = false;
+      });
+
+      const statusEl = document.getElementById('status');
+      let activePlayers = [...players];
+
+      // Keep replanting until there's a sole winner
+      let isTiebreaker = false;
+      while (true) {
+        await dealRound(activePlayers, isTiebreaker);
+        isTiebreaker = true;
+
+        const maxRank = Math.max(...activePlayers.map(p => p.eval.rank));
+        const winners = activePlayers.filter(p => p.eval.rank === maxRank);
+        const losers  = activePlayers.filter(p => p.eval.rank < maxRank);
+
+        if (winners.length === 1) {
+          // Clear winner
+          losers.forEach(p => {
+            p.eliminated = true;
+            document.getElementById(`card-${p.id}`).className = 'player-card loser';
+            const lRank = document.getElementById(`rank-${p.id}`);
+            if (lRank && lRank.textContent) lRank.className = 'hand-rank loser';
+          });
+          document.getElementById(`card-${winners[0].id}`).className = 'player-card winner';
+          statusEl.textContent = `${getName(winners[0].id)} wins!`;
+          statusEl.className = 'status-bar winner';
+          break;
+        }
+
+        // There's a tie — eliminate losers, replant winners
+        losers.forEach(p => {
+          p.eliminated = true;
+          const card = document.getElementById(`card-${p.id}`);
+          card.className = 'player-card loser';
+          const lRank = document.getElementById(`rank-${p.id}`);
+          if (lRank && lRank.textContent) lRank.className = 'hand-rank loser';
+        });
+
+        if (losers.length > 0) {
+          // Some players were eliminated, announce tiebreaker
+          const winNames = winners.map(p => getName(p.id)).join(' & ');
+          statusEl.textContent = `${winNames} tie — replanting!`;
+          statusEl.className = 'status-bar tie';
+
+          // Fade out losers after a moment
+          await sleep(1200);
+          losers.forEach(p => {
+            const card = document.getElementById(`card-${p.id}`);
+            card.classList.add('eliminated');
+          });
+          await sleep(700);
+
+          // Remove loser cards from DOM and players list
+          losers.forEach(p => {
+            const card = document.getElementById(`card-${p.id}`);
+            if (card) card.remove();
+          });
+          players = players.filter(p => !p.eliminated);
+          activePlayers = winners;
+          updateGridClass();
+          // Wipe winner boards before tiebreaker
+          activePlayers.forEach(p => {
+            buildSlotsFor(p.id);
+            const rEl = document.getElementById(`rank-${p.id}`);
+            if (rEl) { rEl.textContent = ''; rEl.className = 'hand-rank'; }
+            document.getElementById(`card-${p.id}`).className = 'player-card';
+          });
+        } else {
+          // All tied — full replant, wipe boards first
+          const winNames = winners.map(p => getName(p.id)).join(' & ');
+          statusEl.textContent = `${winNames} tie — replanting!`;
+          statusEl.className = 'status-bar tie';
+          activePlayers = winners;
+          await sleep(1400);
+          // Wipe boards
+          activePlayers.forEach(p => {
+            buildSlotsFor(p.id);
+            const rEl = document.getElementById(`rank-${p.id}`);
+            if (rEl) { rEl.textContent = ''; rEl.className = 'hand-rank'; }
+            document.getElementById(`card-${p.id}`).className = 'player-card';
+          });
+        }
+      }
+
+      document.getElementById('dealBtn').style.display = 'none';
+      document.getElementById('resetBtn').style.display = 'inline';
+    }
+
+    // Track how many players were in the last game so reset remembers it
+    let lastPlayerCount = 2;
+
+    function resetGame() {
+      dealing = false;
+
+      // Remember how many players just played (before we wipe)
+      // Use the total original player count (including eliminated ones from tiebreakers)
+      // We'll store it before clearing
+      lastPlayerCount = Math.max(2, lastPlayerCount);
+
+      // Remove all cards
+      const grid = document.getElementById('playersGrid');
+      grid.innerHTML = '';
+      players = [];
+      nextId = 1;
+
+      document.getElementById('status').textContent = 'Enter names and plant seeds to begin!';
+      document.getElementById('status').className = 'status-bar';
+      document.getElementById('dealBtn').disabled = false;
+      document.getElementById('dealBtn').style.display = 'inline';
+      document.getElementById('resetBtn').style.display = 'none';
+
+      // Re-init with same player count as last game
+      for (let i = 0; i < lastPlayerCount; i++) addPlayer();
+      updateAddBtn();
+    }
+
+    // Init
+    addPlayer();
+    addPlayer();
+  </script>
+</body>
+</html>
